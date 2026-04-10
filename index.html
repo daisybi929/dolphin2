@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>水压套圈 · 海豚乐园</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js" crossorigin="anonymous"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; min-height: 100dvh; overflow: hidden;
+      touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    }
+    body {
+      font-family: "SF Pro Rounded", "PingFang SC", system-ui, sans-serif;
+      background: linear-gradient(165deg, #7ee8d8 0%, #4ecdc4 25%, #2eb5c4 50%, #1a8fb8 75%, #0d6b8c 100%);
+      position: fixed; inset: 0;
+    }
+
+    /* Frutiger Aero 风格装饰 */
+    .bg-effects { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+    .ripple {
+      position: absolute; width: 200%; height: 200%; left: -50%; top: -50%;
+      background: radial-gradient(ellipse at 30% 40%, rgba(255,255,255,0.25) 0%, transparent 45%),
+                  radial-gradient(ellipse at 70% 60%, rgba(180,255,255,0.2) 0%, transparent 40%);
+      animation: drift 18s ease-in-out infinite;
+    }
+    @keyframes drift {
+      0%, 100% { transform: translate(0,0) rotate(0deg); }
+      33% { transform: translate(3%, 2%) rotate(2deg); }
+      66% { transform: translate(-2%, 3%) rotate(-1deg); }
+    }
+    .bokeh {
+      position: absolute; border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.15) 40%, transparent 70%);
+      filter: blur(1px); animation: floatBokeh 12s ease-in-out infinite;
+    }
+    @keyframes floatBokeh { 0%, 100% { opacity: 0.6; transform: scale(1); } 50% { opacity: 1; transform: scale(1.15); } }
+
+    /* 气泡 */
+    .bubbles { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+    .bubble {
+      position: absolute; bottom: -20px; border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.95), rgba(200,240,255,0.35) 45%);
+      box-shadow: 0 0 8px rgba(255,255,255,0.4); animation: rise linear infinite;
+    }
+    @keyframes rise { to { transform: translateY(-120vh) translateX(var(--dx)); opacity: 0.3; } }
+
+    #game-wrap { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom); }
+    #canvas-container {
+      flex: 1; position: relative; border-radius: 24px; margin: 8px 0;
+      box-shadow: inset 0 0 0 3px rgba(255,255,255,0.85), 0 12px 40px rgba(0,60,90,0.35);
+      background: linear-gradient(180deg, rgba(200,245,255,0.35) 0%, rgba(100,210,230,0.25) 100%);
+      overflow: hidden;
+    }
+    canvas { display: block; width: 100% !important; height: 100% !important; position: relative; z-index: 2; }
+
+    /* 海豚层 */
+    .dolphin-layer {
+      position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%);
+      width: min(65vw, 320px); height: min(80vw, 400px); pointer-events: none; z-index: 1;
+    }
+    .dolphin-img {
+      width: 100%; height: 100%; object-fit: contain;
+      mix-blend-mode: screen; /* 关键：滤除原图黑底 */
+      filter: drop-shadow(0 8px 20px rgba(0,60,100,0.35));
+    }
+
+    /* 按钮控制 */
+    .controls { display: flex; gap: 20px; justify-content: center; padding-bottom: 24px; }
+    .jet-btn {
+      width: 80px; height: 80px; border-radius: 50%; border: none;
+      background: radial-gradient(circle at 35% 30%, #ffffff 0%, #7ecce8 70%, #4aa8c8 100%);
+      box-shadow: 0 6px 0 #5a9eb5, 0 10px 24px rgba(0,60,90,0.3);
+      cursor: pointer; transition: transform 0.1s;
+    }
+    .jet-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #5a9eb5; }
+
+    /* 开始遮罩 */
+    #start-overlay {
+      position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+      background: rgba(40,160,190,0.9); backdrop-filter: blur(10px);
+    }
+    #start-overlay.hidden { display: none; }
+    .start-card { text-align: center; padding: 40px; background: white; border-radius: 30px; }
+    #btn-start {
+      padding: 15px 40px; font-size: 1.2rem; border-radius: 50px; border: none;
+      background: #2ec4b6; color: white; font-weight: bold; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-effects"><div class="ripple"></div><div class="ripple"></div></div>
+  <div class="bubbles" id="bubbles"></div>
+
+  <div id="start-overlay">
+    <div class="start-card">
+      <h1>海豚乐园</h1>
+      <p style="margin: 15px 0;">倾斜手机控制方向，点击按钮喷水套圈</p>
+      <button id="btn-start">开始游戏</button>
+    </div>
+  </div>
+
+  <div id="game-wrap">
+    <div id="canvas-container">
+      <div class="dolphin-layer">
+        <img class="dolphin-img" src="dolphin.png" alt="Dolphin" />
+      </div>
+    </div>
+    <div class="controls">
+      <button class="jet-btn" data-side="left"></button>
+      <button class="jet-btn" data-side="right"></button>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      const M = window.Matter;
+      const { Engine, Render, Runner, Bodies, Body, Composite, Events, World } = M;
+      const container = document.getElementById('canvas-container');
+      let engine, render, rings = [], dolphinSnout, orientationActive = false;
+      let beta0 = null, gamma0 = null;
+
+      function initPhysics() {
+        engine = Engine.create();
+        engine.gravity.y = 0.15; // 弱水下重力
+
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        render = Render.create({
+          element: container, engine: engine,
+          options: { width: w, height: h, wireframes: false, background: 'transparent' }
+        });
+
+        // 隐藏物理墙壁和海豚刚体
+        const wallOpt = { isStatic: true, render: { visible: false } };
+        World.add(engine.world, [
+          Bodies.rectangle(w/2, h+20, w, 40, wallOpt),
+          Bodies.rectangle(-20, h/2, 40, h, wallOpt),
+          Bodies.rectangle(w+20, h/2, 40, h, wallOpt),
+          Bodies.rectangle(w/2, -20, w, 40, wallOpt)
+        ]);
+
+        // 定义隐形海豚嘴：精准匹配图片上翘角度
+        const angle = -Math.PI * 0.35;
+        dolphinSnout = Bodies.rectangle(w * 0.46, h * 0.22, 15, h * 0.18, {
+          isStatic: true, angle: angle, friction: 0.8,
+          render: { visible: false } // 隐藏奇怪的透明图形
+        });
+        World.add(engine.world, dolphinSnout);
+
+        // 生成彩色套圈：使用空心环形状
+        for (let i = 0; i < 8; i++) {
+          const r = Bodies.circle(w * Math.random(), h * 0.8, 16, {
+            frictionAir: 0.07, restitution: 0.3, density: 0.002,
+            render: { fillStyle: `hsla(${i * 45}, 70%, 60%, 0.8)`, strokeStyle: '#fff', lineWidth: 2 }
+          });
+          rings.push(r);
+          World.add(engine.world, r);
+        }
+
+        Render.run(render);
+        Runner.run(Runner.create(), engine);
+        Events.on(engine, 'beforeUpdate', () => {
+          if (orientationActive && beta0 !== null) {
+            engine.gravity.x = (lastGamma - gamma0) * 0.05;
+            engine.gravity.y = 0.15 + (lastBeta - beta0) * 0.05;
+          }
+        });
+      }
+
+      let lastBeta = 0, lastGamma = 0;
+      window.addEventListener('deviceorientation', (e) => {
+        lastBeta = e.beta; lastGamma = e.gamma;
+        if (beta0 === null && e.beta !== null) { beta0 = e.beta; gamma0 = e.gamma; }
+      });
+
+      function jet(side) {
+        const force = -0.015;
+        rings.forEach(r => {
+          const dx = side === 'left' ? r.position.x : container.clientWidth - r.position.x;
+          if (dx < container.clientWidth * 0.6) {
+            Body.applyForce(r, r.position, { x: (Math.random()-0.5)*0.005, y: force });
+          }
+        });
+      }
+
+      document.getElementById('btn-start').onclick = async () => {
+        if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res === 'granted') orientationActive = true;
+        } else { orientationActive = true; }
+        document.getElementById('start-overlay').classList.add('hidden');
+        initPhysics();
+      };
+
+      document.querySelectorAll('.jet-btn').forEach(b => {
+        b.onpointerdown = () => jet(b.dataset.side);
+      });
+
+      // 气泡背景逻辑
+      const bubContainer = document.getElementById('bubbles');
+      for(let i=0; i<20; i++) {
+        const b = document.createElement('div');
+        b.className = 'bubble';
+        b.style.left = Math.random()*100 + '%';
+        b.style.width = b.style.height = (5 + Math.random()*15) + 'px';
+        b.style.animationDuration = (5 + Math.random()*10) + 's';
+        b.style.setProperty('--dx', (Math.random()*40-20)+'px');
+        bubContainer.appendChild(b);
+      }
+    })();
+  </script>
+</body>
+</html>
